@@ -7,5 +7,6 @@ func _init() -> void:
 	var mod = load(init_mod).new()
 	add_child(mod)
 
+
 func _ready() -> void:
 	print("Ready")
