@@ -1,0 +1,8 @@
+extends RefCounted
+enum STATES {
+	FOLLOW, WANDER, APPROACH, LOOK,
+	CREEP_APPROACH, CREEP_LOOK, SIT, CREEP_ESCAPE, TALK, HOLD_HANDS, CALLED
+}
+const GRAVITY = 18.0
+const PROMPT_LOCK_META := &"_prompt_locked"
+const HOSTILE_BEHAVIOR_META := &"_hostile_behavior"
