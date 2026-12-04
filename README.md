@@ -19,8 +19,8 @@ Enhance your experience with a companion who follows you everywhere, featuring a
 
 
 **BEHAVIORS**
-> `Sit for a while to have your companion sit next to you.`
-> `Travel through different stages to discover unique dialogues and secrets.`
+- `Sit for a while to have your companion sit next to you.`
+- `Travel through different stages to discover unique dialogues and secrets.`
 
 Who knows... you decide what happens next.
 Enjoy!
