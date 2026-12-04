@@ -321,7 +321,8 @@ func _physics_process(delta: float) -> void:
 		return
 		
 	if delta <= 0.0: return
-
+	
+	# Gravity
 	if not is_on_floor():
 		velocity.y -= Constants.GRAVITY * delta
 	else:
@@ -460,12 +461,6 @@ func _physics_process(delta: float) -> void:
 		desired_velocity.z,
 		acceleration * delta
 	)
-	
-	# Gravity
-	if not is_on_floor():
-		velocity.y -= Constants.GRAVITY * delta
-	else:
-		velocity.y = -0.1
 
 	# Actual collision movement
 	move_and_slide()
