@@ -15,7 +15,7 @@ Enhance your experience with a companion who follows you everywhere, featuring a
 
 | Keycode | Animation |
 | :--- | :--- |
-| LEFT_SHIRT | `Your companion will walk next to your side.` |
+| LEFT_SHIFT | `Your companion will walk next to your side.` |
 
 
 **BEHAVIORS**
