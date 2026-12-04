@@ -1,4 +1,4 @@
-extends RefCounted
+extends Node
 
 const MaterialOverride = preload("res://mods-unpacked/com-companion/companion/scripts/helpers/material_override.gd")
 const Constants = preload("res://mods-unpacked/com-companion/companion/constants.gd")
@@ -9,7 +9,6 @@ var _dummy_armature: Node3D
 var _dummy_skeleton3D: Skeleton3D
 var _dummy_current_body: MeshInstance3D
 
-var _anim_player: AnimationPlayer 
 var _anim_tree: AnimationTree
 var _playback: AnimationNodeStateMachinePlayback
 
@@ -21,7 +20,6 @@ func _clear_component_references() -> void:
 	_dummy_armature = null
 	_dummy_skeleton3D = null
 	_dummy_current_body = null
-	_anim_player = null
 	_anim_tree = null
 	_playback = null
 
@@ -102,6 +100,17 @@ func unlock_companion_state() -> void:
 func _play_animation(animation_name: StringName) -> void:
 	if is_instance_valid(_playback):
 		_playback.travel(animation_name)
+
+func force_state(new_state: StringName, enabled: bool) -> void:
+	var dummy := get_dummy()
+	if not is_instance_valid(dummy):
+		return
+		
+	dummy._prev_state = dummy._state
+	dummy._state = new_state
+	dummy._is_state_locked = enabled
+	dummy._leash_returning = false
+	dummy._wander_moving = false
 
 func lock_prompt(enabled: bool) -> void:
 	var dummy := get_dummy()
@@ -205,7 +214,6 @@ func _ref_components() -> void:
 	if _dummy_skeleton3D != null:
 		_dummy_current_body = _dummy_skeleton3D.find_child("nebel_body", true, false) as MeshInstance3D
 
-	_anim_player = _dummy.find_child("_anim_player", true, false) as AnimationPlayer
 	_anim_tree = _dummy.find_child("anim_tree", true, false) as AnimationTree
 
 	if is_instance_valid(_anim_tree):

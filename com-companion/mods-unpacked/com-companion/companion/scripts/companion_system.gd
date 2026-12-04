@@ -9,6 +9,7 @@ const Memory = preload("res://mods-unpacked/com-companion/companion/scripts/dial
 const Runner = preload("res://mods-unpacked/com-companion/companion/scripts/dialogue_runner.gd")
 const Events = preload("res://mods-unpacked/com-companion/companion/scripts/companion_events.gd")
 const Constants = preload("res://mods-unpacked/com-companion/companion/constants.gd")
+const Footsteps = preload("res://mods-unpacked/com-companion/companion/scripts/components/companion_footsteps.gd")
 
 const HOLD_ACTION := &"companion_hold_hands"
 
@@ -45,7 +46,6 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export_subgroup("Model")
 @export_range(-180.0, 180.0, 90.0) var model_yaw_offset_deg := 0.0
 @export var model_y_offset := 0.0
-@export var cast_shadows := false
 
 @export_group("Distance Control")
 @export var max_follow_distance := 12.0
@@ -134,9 +134,6 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export var hostile_voice_sound = "emi_giggle"
 @export var hostile_voice_volume = 0.6
 
-@export_subgroup("Animation")
-@export var smile_animation := &"smile"
-
 @export_group("Choices")
 @export var choice_width := 260.0
 @export var choice_offset := Vector2(140.0, 0.0)
@@ -148,9 +145,7 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export var special_prompt_hint_color := Color("000000ff", 0.5)
 @export var special_hint_bob := 4.0
 @export var special_hint_speed := 1.2
-@export var special_hint_text := ""
 @export var special_hint_wave := false
-@export var special_hint_label_path: NodePath
 
 @export_group("Text Box")
 @export var box_bg_alpha := 0.0
@@ -171,7 +166,6 @@ const HOLD_ACTION := &"companion_hold_hands"
 
 # NODES
 # ═══════════════════════════════════════════
-@onready var anim_player: AnimationPlayer = $anim_player
 @onready var model: Node3D = $chara
 @onready var anim_tree: AnimationTree = $anim_tree
 @onready var playback := anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
@@ -223,8 +217,7 @@ var _leash_returning := false
 var _leash_time := 0.0
 
 # [FOOTSTEPS]
-var _step_distance := 0.0
-var _last_step_ms := 0
+var footsteps := Footsteps.new()
 
 # [DIALOGUE NEW]
 var dialogue := DialogueHandlers.new()
@@ -239,7 +232,6 @@ var _last_chars := 0
 var _type_tween: Tween
 var _ui: CanvasLayer
 var _bubble: RichTextLabel
-var _nebel_label: Label
 
 # [CHOICES]
 var _choosing := false
@@ -285,20 +277,16 @@ var _script_pending: Array = []
 var _script_runner = null
 var _trigger_inside: StringName = &""
 
-##DEPRECATED: [ARRIVAL] Due to the new trigger system
-#var _arrival: Dictionary = {}
-#var _arrival_id: StringName = &""
-#var _arrival_wait := 0.0
-#var _arrival_runner = null
-
 func _ready() -> void:
 	# Validating
 	if not get_tree().get_nodes_in_group(&"dummy_group").is_empty():
 		set_physics_process(false)  
 		queue_free()
 		return
-		
+	
 	add_to_group(&"dummy_group")
+	footsteps.setup(self)
+
 	set_process_unhandled_input(true)
 	_build_ui()
 	control_hint.reparent(_ui) 
@@ -467,14 +455,9 @@ func _physics_process(delta: float) -> void:
 
 	# Real movement for animation and rotation
 	var d = global_position - before
-	if stride_steps and is_on_floor() and _state != Constants.STATES.SIT:
-		_step_distance += Vector2(d.x, d.z).length()
-	if _step_distance >= (stride_run if _vel_len > 3.5 else stride_walk):
-		_step_distance = 0.0
-		_take_step()
+	footsteps.update(d, _state == Constants.STATES.SIT)
 
 	var raw = Vector2(d.x, d.z).length() / delta
-
 	_vel_len = lerpf(
 		_vel_len,
 		raw,
@@ -684,39 +667,12 @@ func _end_dialogue_camera() -> void:
 	_cam_orig = null
 
 func _take_step() -> void:
-	var speed = Vector2(velocity.x, velocity.z).length()
-	if speed < min_step_speed:
-		return
-		
-	var now = Time.get_ticks_msec()
-	if now - _last_step_ms < 100:  
-		return
-	_last_step_ms = now
-
-	var sounds: Array = []
-	match game.active_stage.weather:
-		1:
-			sounds.append(game.loadres("step_boot"))
-			if not (is_instance_valid(target) and target._beneath_ceiling):
-				sounds.append(game.loadres("step_rain"))
-		2, 4:
-			sounds.append(game.loadres("step_snowy"))
-	sounds.append(game.loadres("step_regular"))
-
-	var pitch = randf_range(0.9, 1.1) + step_pitch_offset
-	if _vel_len > 3.5:
-		pitch += 0.2
-	pitch = clampf(pitch, 0.4, 2.0)
-
-	for stream in sounds:
-		if stream == null:
-			continue
-		var vol_adjust: float = stream.bpm if stream.bpm else 0.0
-		audio.play_snd_spatial(stream, global_position, 16.0, pitch,
-				clampf(randf_range(2.4, 2.8) - vol_adjust, 0.0, 5.0))
+	footsteps.take_step()
 
 func _exit_tree() -> void:
 	_end_choosing()
+	footsteps.teardown()
+	
 	if _talking:
 		_release_player(true)
 	if is_instance_valid(target):
@@ -826,11 +782,7 @@ func _update_wander(delta: float) -> void:
 		if _wander_timer <= 0.0:
 			_choose_wander_goal()
 
-func _update_idle_gaze(
-	delta: float,
-	player_yaw: float,
-	cam: Camera3D
-) -> bool:
+func _update_idle_gaze(delta: float, player_yaw: float, cam: Camera3D) -> bool:
 	_idle_gaze_timer -= delta
 	if _idle_gaze_timer > 0.0:
 		return _idle_gaze_active
@@ -840,11 +792,16 @@ func _update_idle_gaze(
 		idle_gaze_max_time
 	)
 
-	var roll = randf()
-	if roll < gaze_player_chance:
+	#var roll = randf()
+	var total_chance := gaze_player_chance + gaze_away_chance + gaze_camera_chance
+	var roll := randf() * total_chance
+	
+	#if roll < gaze_player_chance:
+	if total_chance <= 0.0 or roll < gaze_player_chance:
 		# Look at player.
 		_idle_gaze_yaw = player_yaw
 	elif roll < gaze_player_chance + gaze_away_chance:
+		
 		# Make your companion Look in a random direction see below.
 		var angle = deg_to_rad(randf_range(65.0, 150.0))
 		var side = -1.0 if randf() < 0.5 else 1.0
@@ -1057,7 +1014,7 @@ func _show_ambient(text: String) -> void:
 	_ambient_tween.tween_property(_ambient_label, "modulate:a", 0.0, ambient_fade_time)
 	_ambient_tween.parallel().tween_property(self, "_ambient_float", ambient_float_distance, ambient_fade_time)
 	_ambient_tween.tween_callback(_on_ambient_done)
-	print("AMBIENT RAW: ", text)
+	
 	if _is_hostile:
 		audio.play_snd(game.loadres(hostile_voice_sound), randf_range(hostile_voice_pitch.x, hostile_voice_pitch.y), hostile_voice_volume * 0.5)
 	else:
@@ -1146,33 +1103,7 @@ func _glow_choice(style: StyleBoxFlat, on: bool) -> void:
 	tw.tween_property(style, "shadow_size", choice_glow_size if on else 0, 0.12)
 	tw.tween_property(style, "bg_color",
 		Color(0.0, 0.0, 0.0, minf(box_bg_alpha + 0.2, 0.95)) if on else Color(0.03, 0.03, 0.08, box_bg_alpha), 0.12)
-		
-func _setup_control_hint() -> void:
-	control_hint.visible = false
-
-	_nebel_label = Label.new()
-	_nebel_label.text = "Nebel"
-	_nebel_label.add_theme_color_override(
-		"font_color",
-		Color("#55aaff")
-	)
-
-	_nebel_label.add_theme_color_override(
-		"font_outline_color",
-		Color("#07152d")
-	)
-
-	_nebel_label.add_theme_constant_override("outline_size", 5)
-	_nebel_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_nebel_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	control_hint.add_child(_nebel_label)
-
-func _interact_key_text() -> String:
-	var events = InputMap.action_get_events(&"interact")
-	if events.is_empty():
-		return "interact"
-	return events[0].as_text().split(" (")[0]
-
+	
 func _process(delta: float) -> void:
 	_talk_cd = maxf(_talk_cd - delta, 0.0)
 	
@@ -1548,7 +1479,6 @@ func _end_talk() -> void:
 		dialogue.finish_special(_current_stage_name(), spot_id, _talk_special_step)
 	_talk_special_id = &""
 	_talk_special_step = &""
-
 	_release_player()
 	_begin_close_actions(spot_id)
 
@@ -1616,16 +1546,6 @@ func _apply_special_hint(on: bool) -> void:
 		label.parse_bbcode("[wave amp=20 freq=5]%s[/wave]" % base_text)
 	else:
 		label.parse_bbcode(base_text)
-
-# Unused due to how weird it looks when the companion is walking
-#func _set_smile(on: bool) -> void:	
-	#if not anim_player.has_animation(smile_animation):
-		#return
-	#if on:
-		#anim_player.play(smile_animation)
-	#else:
-		#if anim_player.current_animation == smile_animation:
-			#anim_player.play_backwards(smile_animation)
 
 func _register_input() -> void:
 	if InputMap.has_action(HOLD_ACTION):
@@ -1696,14 +1616,6 @@ func _hold_goal(facing: Node3D) -> Vector3:
 	var goal = target.global_position + right * _hold_side() * hold_distance
 	goal.y = global_position.y
 	return goal
-
-func _player_hand_world() -> Vector3:
-	var skel: Skeleton3D = target._skeleton
-	if skel:
-		var idx = skel.find_bone(hold_player_hand)
-		if idx != -1:
-			return skel.to_global(skel.get_bone_global_pose(idx).origin)
-	return target.global_position + Vector3.UP * 0.8
 
 func _poll_howl() -> void:
 	var howling = false
