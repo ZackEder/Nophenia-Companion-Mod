@@ -1,5 +1,5 @@
 # Nophenia-Companion-Mod
-To install go-to [Nophenia Companion Mod Release](https://github.com/ZackEder/Nophenia-Companion-Mod/releases/tag/1.0.2) to directly download the latest mod version file "com-companion"
+To install go-to [Nophenia Companion Mod Release](https://github.com/ZackEder/Nophenia-Companion-Mod/releases/tag/1.0.8) to directly download the latest mod version file "com-companion"
 
 `Download any mod loader and paste the compressed zip file into the Mods folder enjoy!`
 
@@ -15,7 +15,7 @@ Enhance your experience with a companion who follows you everywhere, featuring a
 
 | Keycode | Animation |
 | :--- | :--- |
-| LEFT_SHIFT | `Your companion will walk next to your side.` |
+| LEFT_SHIFT / L2  | `Your companion will walk next to your side.` |
 
 
 **BEHAVIORS**
