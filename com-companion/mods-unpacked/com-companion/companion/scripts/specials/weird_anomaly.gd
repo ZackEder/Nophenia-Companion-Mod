@@ -8,12 +8,7 @@ static func run_it() -> void:
 	var _active_stage = game.active_stage
 	var environment: Environment
 	var dummy = Dummy.new()
-	
-	dummy.toggle_hostile(true)
-	dummy.toggle_evil(true)
-	dummy.lock_prompt(true)
-	dummy.change_state_machine(Constants.STATES.APPROACH)
-	dummy.change_state_machine(Constants.STATES.CREEP_LOOK, true)
+	dummy.hostile_stare()
 	
 	_active_stage.anomaly_occurring = true
 	

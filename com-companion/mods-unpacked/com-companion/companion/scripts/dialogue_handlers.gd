@@ -109,16 +109,18 @@ func begin_special(stage_name: StringName, id: StringName) -> Dictionary:
 
 func finish_special(stage_name: StringName, id: StringName, step_id: StringName = &"") -> void:
 	var spot: Dictionary = DialogData.SPECIAL.get(stage_name, {}).get(id, {})
+	
 	if spot.is_empty():
 		return
+	
 	if spot.has("steps"):
 		for step in spot["steps"]:
 			if step.get("id", &"") != step_id:
 				continue
 			if not step.get("repeat", false):
 				Memory.set_flag(_step_flag(stage_name, id, step_id))
-			for f in step.get("sets", []):
-				Memory.set_flag(f)
+			for flag in step.get("sets", []):
+				Memory.set_flag(flag)
 	else:
 		Memory.set_flag(_done_flag(stage_name, id))
 	for flag in spot.get("sets", []):

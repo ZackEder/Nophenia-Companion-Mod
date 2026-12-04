@@ -31,13 +31,12 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export var hold_start_distance := 6.0
 @export var hold_speed := 8.5
 @export var hold_gain := 6.0
-@export var hold_key: Key = KEY_SHIFT
 
 @export_group("Movement")
 @export_subgroup("Speeds")
 @export var walk_speed := 2.0
 @export var run_speed := 5.4
-@export var follow_speed := 4.0
+@export var follow_speed := 4.6
 @export var turn_speed := 8.0
 @export_range(0.0, 1.0, 0.1) var run_chance := 0.4
 @export_subgroup("Follow")
@@ -119,7 +118,7 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export var ambient_hold_time := 3.5
 @export var ambient_fade_time := 1.2
 @export var ambient_float_distance := 40.0
-@export var ambient_max_distance := 4.0
+@export var ambient_max_distance := 8.0
 
 @export_subgroup("Bubble")
 @export var head_height := 1.7
@@ -133,7 +132,7 @@ const HOLD_ACTION := &"companion_hold_hands"
 
 @export var hostile_voice_pitch = Vector2(1.3, 1.5)
 @export var hostile_voice_sound = "emi_giggle"
-@export var hostile_voice_volume = 0.3
+@export var hostile_voice_volume = 0.6
 
 @export_subgroup("Animation")
 @export var smile_animation := &"smile"
@@ -500,7 +499,6 @@ func _physics_process(delta: float) -> void:
 	# actual movement direction
 	var actual_speed = Vector2(d.x, d.z).length() / delta
 	var moving_now = actual_speed > 0.12
-
 	var player_yaw = (atan2(-to_target.x, -to_target.z)
 	
 	if dist > 0.05 else facing.global_rotation.y)
@@ -583,7 +581,6 @@ func _physics_process(delta: float) -> void:
 	
 	model.position.y = model_y_offset
 	_is_hostile = _has_meta_tag(Constants.HOSTILE_BEHAVIOR_META)
-	
 	# Animation
 	anim_tree.set("parameters/idle_walk_run/blend_position", Vector2(_vel_len * 0.2, 0))
 
@@ -785,8 +782,6 @@ func _get_creepy_spot() -> Vector3:
 	forward = forward.normalized()
 
 	var spot = cam.global_position + forward * creepy_distance
-
-	# Keep Nia's feet at player height
 	spot.y = target.global_position.y
 	return spot
 
@@ -855,7 +850,7 @@ func _update_idle_gaze(
 		# Look at player.
 		_idle_gaze_yaw = player_yaw
 	elif roll < gaze_player_chance + gaze_away_chance:
-		# Make nia Look in a random direction see below.
+		# Make your companion Look in a random direction see below.
 		var angle = deg_to_rad(randf_range(65.0, 150.0))
 		var side = -1.0 if randf() < 0.5 else 1.0
 		_idle_gaze_yaw = player_yaw + angle * side
@@ -897,7 +892,7 @@ func _visit_spot() -> Vector3:
 	return (target.global_position - target.chara.global_basis.z.normalized() * visit_distance)
 
 func _update_state(delta: float, idle: bool) -> void:
-	if _is_state_locked == true:
+	if _is_state_locked:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_idle_time = _idle_time + delta if idle else 0.0
@@ -1023,12 +1018,17 @@ func _can_ambient_talk(on_screen: bool) -> bool:
 		return false
 	if _leash_returning:
 		return false
-	if _state != Constants.STATES.FOLLOW and _state != Constants.STATES.WANDER:
+	if _state not in [
+		Constants.STATES.FOLLOW,
+		Constants.STATES.WANDER,
+		Constants.STATES.CREEP_LOOK
+	]:
 		return false
 	if target.is_paused or target.is_freecam:
 		return false
 	if not _target_is_idle():
 		return false
+
 	var flat = global_position - target.global_position
 	flat.y = 0.0
 	return flat.length() <= ambient_max_distance
@@ -1047,9 +1047,9 @@ func _update_ambient(delta: float, on_screen: bool) -> void:
 	else:
 		_show_ambient(dialogue.pick_ambient(_current_stage_name()))
 
-func _show_ambient(text: String) -> void:
+func _show_ambient(text: String) -> void:	
 	_ambient_showing = true
-	_ambient_label.text = "[center]%s[/center]" %text
+	_ambient_label.parse_bbcode("[center]%s[/center]" %text)
 	_ambient_label.modulate.a = 0.0
 	_ambient_label.visible = true
 	_ambient_float = 0.0
@@ -1062,7 +1062,7 @@ func _show_ambient(text: String) -> void:
 	_ambient_tween.tween_property(_ambient_label, "modulate:a", 0.0, ambient_fade_time)
 	_ambient_tween.parallel().tween_property(self, "_ambient_float", ambient_float_distance, ambient_fade_time)
 	_ambient_tween.tween_callback(_on_ambient_done)
-	
+	print("AMBIENT RAW: ", text)
 	if _is_hostile:
 		audio.play_snd(game.loadres(hostile_voice_sound), randf_range(hostile_voice_pitch.x, hostile_voice_pitch.y), hostile_voice_volume * 0.5)
 	else:
@@ -1103,6 +1103,8 @@ func _build_ui() -> void:
 	_ambient_label.bbcode_enabled = true
 	_ambient_label.fit_content = true
 	_ambient_label.scroll_active = false
+	_ambient_label.clip_contents = false
+	_ambient_label.add_theme_stylebox_override("normal", _padding_style())
 	_ambient_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ambient_label.custom_minimum_size.x = bubble_width
 	_ambient_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1621,23 +1623,31 @@ func _apply_special_hint(on: bool) -> void:
 		label.parse_bbcode(base_text)
 
 # Unused due to how weird it looks when the companion is walking
-func _set_smile(on: bool) -> void:	
-	if not anim_player.has_animation(smile_animation):
-		return
-	if on:
-		anim_player.play(smile_animation)
-	else:
-		if anim_player.current_animation == smile_animation:
-			anim_player.play_backwards(smile_animation)
+#func _set_smile(on: bool) -> void:	
+	#if not anim_player.has_animation(smile_animation):
+		#return
+	#if on:
+		#anim_player.play(smile_animation)
+	#else:
+		#if anim_player.current_animation == smile_animation:
+			#anim_player.play_backwards(smile_animation)
 
 func _register_input() -> void:
 	if InputMap.has_action(HOLD_ACTION):
 		InputMap.action_erase_events(HOLD_ACTION)
 	else:
 		InputMap.add_action(HOLD_ACTION)
-	var ev = InputEventKey.new()
-	ev.physical_keycode = hold_key
-	InputMap.action_add_event(HOLD_ACTION, ev)
+
+	# Desktop:
+	var key_ev := InputEventKey.new()
+	key_ev.physical_keycode = Constants.HOLD_HANDS_KEY_TRIGGER
+	InputMap.action_add_event(HOLD_ACTION, key_ev)
+
+	# Consoles:
+	var joy_axis := InputEventJoypadMotion.new()
+	joy_axis.axis = Constants.HOLD_HANDS_KEY_CONSOLE_TRIGGER
+	joy_axis.axis_value = 1.0 
+	InputMap.action_add_event(HOLD_ACTION, joy_axis)
 
 func _hold_blocked() -> bool:
 	if _talking or _leash_returning or not is_instance_valid(target):

@@ -25,7 +25,7 @@ const TRIGGER := {
 				{"event": &"lock_prompt", "args": [true]},
 				"...",
 				".......",
-				"you don't belong to this place.",
+				"[shake rate=12 level=10]you don't belong to this place.[/shake]",
 				{"event": &"run_weird_event", "args": []},
 			],
 		},
@@ -202,7 +202,7 @@ const AMBIENT_GENERIC := [
 
 const WEIRD_AMBIENT_STAGE := {
 	&"stage_realistic_outside": [
-		["look what you have done."],
+		["[shake rate=5 level=10]look what you have done.[/shake]"],
 		["there is not escape."],
 	],
 }
