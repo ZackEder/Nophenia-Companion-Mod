@@ -1,8 +1,7 @@
 # Nophenia-Companion-Mod
+
 To install go-to [Nophenia Companion Mod Release](https://github.com/ZackEder/Nophenia-Companion-Mod/releases/tag/1.0.8) to directly download the latest mod version file "com-companion"
-
 `Download any mod loader and paste the compressed zip file into the Mods folder enjoy!`
-
 
 # Description
 Have you ever felt alone?
@@ -25,3 +24,5 @@ Enhance your experience with a companion who follows you everywhere, featuring a
 
 Who knows... you decide what happens next.
 Enjoy!
+
+<img width="730" height="300" alt="Captura de pantalla 2026-12-04 005654" src="https://github.com/user-attachments/assets/2319e834-6345-4c77-9867-1cbec2ee45fc" />
