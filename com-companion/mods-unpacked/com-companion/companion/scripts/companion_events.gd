@@ -7,8 +7,6 @@ const WeirdAnomaly = preload("res://mods-unpacked/com-companion/companion/script
 static func run(event_name: StringName, ctx: Dictionary, args: Array = []) -> void:
 	var has_args = args.size() >= 1
 	var dummy_helper := Dummy.new()
-	
-		
 	match event_name:
 		&"set_flag":
 			if has_args:

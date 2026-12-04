@@ -202,7 +202,8 @@ const AMBIENT_GENERIC := [
 
 const WEIRD_AMBIENT_STAGE := {
 	&"stage_realistic_outside": [
-		["look what you have done.."],
+		["look what you have done."],
+		["there is not escape."],
 	],
 }
 
@@ -229,7 +230,7 @@ const STAGE_LINES := {
 		["the wind is loud here."],
 		["i don't like the sky today."],
 	],
-	&"stage_waterpark": [	
+	&"stage_waterpark": [
 		["the water looks wrong.", "...or maybe it looks right."],
 		["hey..", "take a shower!."],
 	],

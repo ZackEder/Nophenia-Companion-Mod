@@ -131,9 +131,9 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export var voice_pitch := Vector2(1.3, 1.5)
 @export var voice_volume := 0.3
 
-@export	var hostile_voice_pitch = Vector2(1.3, 1.5)
-@export	var hostile_voice_sound = "emi_giggle"
-@export	var hostile_voice_volume = 0.3
+@export var hostile_voice_pitch = Vector2(1.3, 1.5)
+@export var hostile_voice_sound = "emi_giggle"
+@export var hostile_voice_volume = 0.3
 
 @export_subgroup("Animation")
 @export var smile_animation := &"smile"
@@ -206,7 +206,6 @@ var _look_left := 0.0
 var _wants_sit := false
 var _sit_time := 0.0
 var _stand_left := -1.0
-
 
 # [CREEPY BEHAVIOR]
 var _creep_cooldown := 0.0
@@ -1050,7 +1049,7 @@ func _update_ambient(delta: float, on_screen: bool) -> void:
 
 func _show_ambient(text: String) -> void:
 	_ambient_showing = true
-	_ambient_label.text = "[Shake rate=5 level=10]%s[/shake]" %text if _is_hostile else "[center]%s[/center]" %text
+	_ambient_label.text = "[center]%s[/center]" %text
 	_ambient_label.modulate.a = 0.0
 	_ambient_label.visible = true
 	_ambient_float = 0.0
@@ -1499,7 +1498,6 @@ func _show_next_script_line() -> void:
 		_script_runner = null
 		return
 	if line is Dictionary:
-		push_warning("[companion] las opciones solo funcionan en conversaciones")
 		_script_runner = null
 		return
 	_show_ambient(_resolve_vars(String(line)))
