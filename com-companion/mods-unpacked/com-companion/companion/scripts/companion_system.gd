@@ -142,10 +142,16 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export_group("Special Triggers")
 @export var special_exit_margin := 1.0
 @export var special_hint_color := Color("000000ff", 0.7)
-@export var special_prompt_hint_color := Color("000000ff", 0.5)
 @export var special_hint_bob := 4.0
 @export var special_hint_speed := 1.2
 @export var special_hint_wave := false
+@export var special_vignette := true
+
+@export_subgroup("Hint Halo")
+@export var hint_halo_color := Color("000000d4", 0.6)
+@export var hint_halo_scale := 2.6
+@export var hint_halo_pulse_speed := 0.8
+@export var hint_halo_pulse_amount := 0.12
 
 @export_group("Text Box")
 @export var box_bg_alpha := 0.0
@@ -271,6 +277,8 @@ var _hint_text_node: Control
 var _hint_text_default := ""
 var _hint_modulate_default := Color.WHITE
 var _talk_special_id: StringName = &""
+var _hint_halo: TextureRect
+var _halo_weight := 0.0
 
 # [SCRIPTS]
 var _script_pending: Array = []
@@ -291,6 +299,7 @@ func _ready() -> void:
 	_build_ui()
 	control_hint.reparent(_ui) 
 	_cache_hint()
+	_build_hint_halo() 
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(45.0)
 	floor_stop_on_slope = true
@@ -566,6 +575,26 @@ static func _unlock_player(plr: player) -> void:
 	if is_instance_valid(plr):
 		plr.is_paused = false
 
+func _sync_vignette() -> void:
+	if not is_instance_valid(target):
+		return
+	var in_special := special_vignette and _special_id != &""
+	target.vignette(target.is_sitting or in_special)
+
+func _update_hint_halo(delta: float) -> void:
+	if not is_instance_valid(_hint_halo):
+		return
+	var active = _special_id != &"" and control_hint.visible
+	_halo_weight = move_toward(_halo_weight, 1.0 if active else 0.0, delta / 0.25)
+	
+	var t = Time.get_ticks_msec() / 1000.0 * hint_halo_pulse_speed
+	var pulse := 0.5 + 0.5 * sin(t * TAU)
+	_hint_halo.modulate = Color(
+		hint_halo_color,
+		hint_halo_color.a * _halo_weight * lerpf(0.7, 1.0, pulse)
+	)
+	_hint_halo.scale = Vector2.ONE * (1.0 + hint_halo_pulse_amount * pulse * _halo_weight)
+
 func _update_special() -> void:
 	if _talking or not is_instance_valid(target):
 		return
@@ -576,6 +605,7 @@ func _update_special() -> void:
 		return
 	_special_id = id
 	_apply_special_hint(id != &"")
+	_sync_vignette()
 
 func _focus_camera() -> void:
 	var cam = get_viewport().get_camera_3d()
@@ -675,6 +705,9 @@ func _exit_tree() -> void:
 	
 	if _talking:
 		_release_player(true)
+	elif _special_id != &"":
+		_special_id = &""
+		_sync_vignette()
 	if is_instance_valid(target):
 		target.remove_collision_exception_with(self)
 			
@@ -1076,7 +1109,8 @@ func _build_ui() -> void:
 
 func _box_style(bg_alpha: float, border: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.03, 0.08, bg_alpha)
+	
+	style.bg_color = Color("080814ff", bg_alpha)
 	style.border_blend = true
 	style.border_color = border
 	style.set_border_width_all(box_border_width)
@@ -1102,7 +1136,7 @@ func _glow_choice(style: StyleBoxFlat, on: bool) -> void:
 	tw.tween_property(style, "shadow_color", Color(glow, 0.65 if on else 0.0), 0.12)
 	tw.tween_property(style, "shadow_size", choice_glow_size if on else 0, 0.12)
 	tw.tween_property(style, "bg_color",
-		Color(0.0, 0.0, 0.0, minf(box_bg_alpha + 0.2, 0.95)) if on else Color(0.03, 0.03, 0.08, box_bg_alpha), 0.12)
+		Color("000000ff", minf(box_bg_alpha + 0.2, 0.95)) if on else Color("080814ff", box_bg_alpha), 0.12)
 	
 func _process(delta: float) -> void:
 	_talk_cd = maxf(_talk_cd - delta, 0.0)
@@ -1137,12 +1171,12 @@ func _process(delta: float) -> void:
 		if control_hint.visible:
 			lift += control_hint.size.y + 6.0
 		_ambient_label.position = screen_pos - Vector2(_ambient_label.size.x * 0.5, _ambient_label.size.y + lift)
-	
-	if _special_id != &"":
+
+	_update_hint_halo(delta)
+
+	if _special_id != &"" and control_hint.visible:
 		var t := Time.get_ticks_msec() / 1000.0 * special_hint_speed
-		control_hint.modulate = _hint_modulate_default.lerp(special_prompt_hint_color, 0.5 + 0.5 * sin(t * TAU))
-		if control_hint.visible:
-			control_hint.global_position.y += sin(t * TAU) * special_hint_bob
+		control_hint.global_position.y += sin(t * TAU) * special_hint_bob
 	
 	if _choosing:
 		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
@@ -1515,7 +1549,7 @@ func _update_offer() -> void:
 
 func _release_player(instant := false) -> void:
 	if is_instance_valid(target):
-		target.vignette(target.is_sitting)
+		_sync_vignette()
 		_restore_camera(instant)   
 	var pause_menu = game.find("pause_menu")
 	if pause_menu:
@@ -1529,6 +1563,34 @@ func _cache_hint() -> void:
 		return
 
 	_hint_text_default = _hint_text_node.text
+
+func _build_hint_halo() -> void:
+	var grad = Gradient.new()
+	grad.set_color(0, Color.WHITE)
+	grad.set_color(1, Color("ffffff00"))
+
+	var tex = GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 128
+	tex.height = 128
+
+	_hint_halo = TextureRect.new()
+	_hint_halo.texture = tex
+	_hint_halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hint_halo.stretch_mode = TextureRect.STRETCH_SCALE
+	_hint_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_halo.modulate = Color(hint_halo_color, 0.0)
+
+	var halo_size := control_hint.size * hint_halo_scale
+	_hint_halo.size = halo_size
+	_hint_halo.position = (control_hint.size - halo_size) * 0.5
+	_hint_halo.pivot_offset = halo_size * 0.5
+
+	control_hint.add_child(_hint_halo)
+	control_hint.move_child(_hint_halo, 0) 
 
 func _apply_special_hint(on: bool) -> void:
 	if not is_instance_valid(control_hint):
