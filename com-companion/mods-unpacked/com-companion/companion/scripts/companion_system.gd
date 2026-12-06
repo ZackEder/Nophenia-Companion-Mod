@@ -1470,7 +1470,7 @@ func _begin_talk_session() -> void:
 		- facing.global_basis.z.normalized() * dialogue_distance
 	)
 	_dialogue_goal.y = global_position.y
-	
+	playback.travel("idle_walk_run")
 	_halt_player() 
 	target.is_paused = true
 	_focus_camera()
