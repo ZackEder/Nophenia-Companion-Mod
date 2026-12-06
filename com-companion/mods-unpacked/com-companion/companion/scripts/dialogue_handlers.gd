@@ -6,6 +6,14 @@ const DialogData = preload("res://mods-unpacked/com-companion/companion/scripts/
 var _bags := {}
 var _last = null
 
+func _pick_text(pool: Array, key: StringName) -> String:
+	if pool.is_empty():
+		return ""
+	var lines: Array = pick_from(pool, key)
+	if lines.is_empty():
+		return ""
+	return String(lines[0])
+
 func pick_from(pool: Array, key: StringName) -> Array:
 	var bag: Array = _bags.get(key, [])
 	if pool.is_empty():
@@ -35,13 +43,11 @@ func pick_interact(times_talked: int, stage_name: StringName = &"") -> Array:
 
 func pick_ambient(stage_name: StringName = &"") -> String:
 	var pool: Array = DialogData.AMBIENT_GENERIC + DialogData.AMBIENT_STAGE.get(stage_name, [])
-	var key := StringName("ambient_" + String(stage_name))
-	return String(pick_from(pool, key)[0])
-	
+	return _pick_text(pool, StringName("ambient_" + String(stage_name)))
+
 func pick_weird_ambient(stage_name: StringName = &"") -> String:
 	var pool: Array = DialogData.WEIRD_AMBIENT_STAGE.get(stage_name, [])
-	var key := StringName("wierd_ambient_" + String(stage_name))
-	return String(pick_from(pool, key)[0])
+	return _pick_text(pool, StringName("weird_ambient_" + String(stage_name)))
 	
 func find_special(stage_name: StringName, from: Vector3, current: StringName = &"", exit_margin := 0.0) -> StringName:
 	var spots: Dictionary = DialogData.SPECIAL.get(stage_name, {})

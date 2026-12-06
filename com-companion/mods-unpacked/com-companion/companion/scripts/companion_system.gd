@@ -1,8 +1,10 @@
 extends CharacterBody3D
 
-## There seb some part of this module can be hardcoded and can be moved to a constant script
+## There seb some part of this module can be hardcoded and can be moved to a constant script.
 ## For now im limiting myself to leave aside good practices due to how this can turn out.
-## If you wish to collaborate on moving certain script-artps like: static func such _release_player, GRAVITY, HOLD_ACTION etc feel free.
+
+## Something to take in mind the companion does not use any sort of pathfinder/agent to dodge obstacles.
+## This was done due to a simple reason and it is due to the performance cost of calculating using any sort of  A* (star) algorithm .
 
 const DialogueHandlers = preload("res://mods-unpacked/com-companion/companion/scripts/dialogue_handlers.gd")
 const Memory = preload("res://mods-unpacked/com-companion/companion/scripts/dialogue_memory.gd")
@@ -460,7 +462,7 @@ func _physics_process(delta: float) -> void:
 	)
 
 	# Actual collision movement
-	move_and_slide()
+	move_and_slide() #Previously the companion was using a lerp formula to perform the movement
 
 	# Real movement for animation and rotation
 	var d = global_position - before
@@ -568,12 +570,25 @@ func _physics_process(delta: float) -> void:
 	
 	model.position.y = model_y_offset
 	_is_hostile = _has_meta_tag(Constants.HOSTILE_BEHAVIOR_META)
-	# Animation
 	anim_tree.set("parameters/idle_walk_run/blend_position", Vector2(_vel_len * 0.2, 0))
 
 static func _unlock_player(plr: player) -> void:
 	if is_instance_valid(plr):
 		plr.is_paused = false
+
+func _halt_player() -> void:
+	if not is_instance_valid(target):
+		return
+	target.velocity.x = 0.0
+	target.velocity.z = 0.0
+	target._walk_vel = Vector3.ZERO
+	target._is_jumping = false
+	target._is_running = false
+	target._is_runnig_slow = false
+	target._move_speed = target._walk_speed
+	var tree := target.get_node_or_null("anim_tree") as AnimationTree
+	if tree:
+		tree.set("parameters/idle_walk_run/blend_position", Vector2.ZERO)
 
 func _sync_vignette() -> void:
 	if not is_instance_valid(target):
@@ -825,13 +840,10 @@ func _update_idle_gaze(delta: float, player_yaw: float, cam: Camera3D) -> bool:
 		idle_gaze_max_time
 	)
 
-	#var roll = randf()
 	var total_chance := gaze_player_chance + gaze_away_chance + gaze_camera_chance
 	var roll := randf() * total_chance
 	
-	#if roll < gaze_player_chance:
 	if total_chance <= 0.0 or roll < gaze_player_chance:
-		# Look at player.
 		_idle_gaze_yaw = player_yaw
 	elif roll < gaze_player_chance + gaze_away_chance:
 		
@@ -1026,13 +1038,15 @@ func _update_ambient(delta: float, on_screen: bool) -> void:
 	_ambient_timer -= delta
 	if _ambient_timer > 0.0:
 		return
-		
-	if _is_hostile == true:
-		_show_ambient(dialogue.pick_weird_ambient(_current_stage_name()))
-	else:
-		_show_ambient(dialogue.pick_ambient(_current_stage_name()))
+	
+	var stage_id = _current_stage_name()
+	var text: String = dialogue.pick_weird_ambient(stage_id) if _is_hostile else dialogue.pick_ambient(stage_id)
+	if text == "":
+		_ambient_timer = randf_range(ambient_cooldown.x, ambient_cooldown.y)
+		return
+	_show_ambient(text)
 
-func _show_ambient(text: String) -> void:	
+func _show_ambient(text: String) -> void:
 	_ambient_showing = true
 	_ambient_label.parse_bbcode("[center]%s[/center]" %text)
 	_ambient_label.modulate.a = 0.0
@@ -1239,12 +1253,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _start_talk() -> void:
-	_script_runner = null
-	# Look in which stage the companion is in.
-	_cancel_ambient()
-	_talking = true
-	_prev_state = _state
-	_state = Constants.STATES.TALK
 	_talk_count = Memory.increment(&"talk_count")
 	_talk_special_id = _special_id
 	_talk_special_step = &""
@@ -1260,34 +1268,22 @@ func _start_talk() -> void:
 		nodes = dialogue.pick_interact(_talk_count, _current_stage_name())
 	_runner = Runner.new(nodes, _make_ctx())
 
-	# Stop autonomous behavior
-	_wander_moving = false
-	_idle_gaze_active = false
-	_idle_gaze_timer = 0.0
-	_leash_returning = false
-
-	velocity.x = 0.0
-	velocity.z = 0.0
-	var facing: Node3D = target.chara
-
-	_dialogue_goal = (
-		target.global_position
-		- facing.global_basis.z.normalized() * dialogue_distance
-	)
-	_dialogue_goal.y = global_position.y
-
-	# Ensure normal locomotion animation is active
-	playback.travel("idle_walk_run")
-	target.is_paused = true
-	_focus_camera()
-
-	var pause_menu = game.find("pause_menu")
-	if pause_menu:
-		pause_menu.process_mode = Node.PROCESS_MODE_DISABLED
-
-	target.vignette(true)
+	_begin_talk_session()
 	_show_page()
-	
+
+func _nodes_have_choices(nodes: Array) -> bool:
+	for node in nodes:
+		if node is Dictionary and node.has("choices"):
+			return true
+	return false
+
+func _start_scripted_talk(nodes: Array) -> void:
+	_talk_special_id = &""
+	_talk_special_step = &""
+	_offer = {}
+	_runner = Runner.new(nodes, _make_ctx())
+	_begin_talk_session()
+	_show_page()
 
 func _show_page() -> void:
 	var line = _runner.next_line() if _runner != null else null
@@ -1446,10 +1442,43 @@ func _update_scripts(delta: float, on_screen: bool) -> void:
 	if item["wait"] > 0.0:
 		return
 	_script_pending.pop_front()
-	item["on_start"].call() 
+	item["on_start"].call()
+	if _nodes_have_choices(item["nodes"]):
+		_start_scripted_talk(item["nodes"])
+		return
 	_script_runner = Runner.new(item["nodes"], _make_ctx())
 	_show_next_script_line()
 
+func _begin_talk_session() -> void:
+	_script_runner = null
+	_cancel_ambient()
+	_talking = true
+	_prev_state = _state
+	_state = Constants.STATES.TALK
+
+	_wander_moving = false
+	_idle_gaze_active = false
+	_idle_gaze_timer = 0.0
+	_leash_returning = false
+
+	velocity.x = 0.0
+	velocity.z = 0.0
+	var facing: Node3D = target.chara
+
+	_dialogue_goal = (
+		target.global_position
+		- facing.global_basis.z.normalized() * dialogue_distance
+	)
+	_dialogue_goal.y = global_position.y
+	
+	_halt_player() 
+	target.is_paused = true
+	_focus_camera()
+
+	var pause_menu = game.find("pause_menu")
+	if pause_menu:
+		pause_menu.process_mode = Node.PROCESS_MODE_DISABLED
+	target.vignette(true)
 
 func _show_next_script_line() -> void:
 	if _script_runner == null:
