@@ -1,4 +1,4 @@
-extends Node
+extends RefCounted
 
 const MaterialOverride = preload("res://mods-unpacked/com-companion/companion/scripts/helpers/material_override.gd")
 const Constants = preload("res://mods-unpacked/com-companion/companion/constants.gd")

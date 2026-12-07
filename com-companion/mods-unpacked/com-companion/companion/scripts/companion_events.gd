@@ -22,7 +22,7 @@ static func run(event_name: StringName, ctx: Dictionary, args: Array = []) -> vo
 				game.add_stat(String(args[0]))
 		&"lock_prompt":
 			if has_args:
-				dummy_helper.lock_prompt(true)
+				dummy_helper.lock_prompt(args[0])
 		&"damage_her":
 			dummy_helper.toggle_evil(true)
 			game.damage_her()
@@ -33,12 +33,13 @@ static func run(event_name: StringName, ctx: Dictionary, args: Array = []) -> vo
 			WeirdAnomaly.run_it()
 		&"travel":
 			_travel(ctx, args)
+		_:
 			push_warning("Unknown event: %s" % event_name)
 
 
 ## Marks acceptance, waits for `delay` seconds, and changes the stage.
-## The flag is set before the wait because the Nebel node is released when the scene changes.
-## Made this due to the fact if Nebel/Companion changes scene all saved_flag values will be wiped in the process.
+## The flag is set before the wait because the companion node is released when the scene changes.
+## Made this due to the fact if the companion changes scene all saved_flag values will be wiped in the process.
 static func _travel(_ctx: Dictionary, args: Array) -> void:
 	if args.is_empty():
 		push_warning("invalid travel_stage")
