@@ -170,6 +170,18 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export var call_hold_time := 4.0
 @export var call_timeout := 8.0
 
+@export_group("Blocked Detection")
+@export var blocked_check_enabled := true
+@export var blocked_abort_time := 1.0
+@export var blocked_teleport_time := 3.5
+@export_range(0.05, 0.9, 0.05) var blocked_min_speed_ratio := 0.25
+
+@export_group("Hop Obstacles")
+@export var hop_enabled := true
+@export var hop_max_height := 0.7
+@export var hop_probe_distance := 0.7
+@export var hop_cooldown := 0.6
+
 @export_group("") 
 
 # NODES
@@ -286,6 +298,13 @@ var _halo_weight := 0.0
 var _script_pending: Array = []
 var _script_runner = null
 var _trigger_inside: StringName = &""
+
+# [BLOCKED]
+var _blocked_time := 0.0
+var _blocked_aborted := false
+var _hop_cd := 0.0
+var _hopping := false
+var _hop_air := 0.0
 
 func _ready() -> void:
 	# Validating
@@ -460,15 +479,21 @@ func _physics_process(delta: float) -> void:
 		desired_velocity.z,
 		acceleration * delta
 	)
-
+	
+	_try_hop(delta, desired_velocity)
 	# Actual collision movement
 	move_and_slide() #Previously the companion was using a lerp formula to perform the movement
-
+	_update_hop_anim(delta)
+	
 	# Real movement for animation and rotation
 	var d = global_position - before
 	footsteps.update(d, _state == Constants.STATES.SIT)
-
 	var raw = Vector2(d.x, d.z).length() / delta
+
+	# There can be a certain issue with the companion if she is wandering and there is a invisible wall she can get stuck until you get away from her.
+	if _update_blocked(delta, desired_velocity.length(), raw):
+		return
+	
 	_vel_len = lerpf(
 		_vel_len,
 		raw,
@@ -477,7 +502,6 @@ func _physics_process(delta: float) -> void:
 	
 	if _vel_len < 0.1 and raw < 0.1:
 		_vel_len = 0.0
-
 	var to_target = target.global_position - global_position
 	to_target.y = 0.0
 
@@ -485,7 +509,6 @@ func _physics_process(delta: float) -> void:
 	var cam = get_viewport().get_camera_3d()
 	var yaw = model.global_rotation.y - deg_to_rad(model_yaw_offset_deg)
 
-	# actual movement direction
 	var actual_speed = Vector2(d.x, d.z).length() / delta
 	var moving_now = actual_speed > 0.12
 	var player_yaw = (atan2(-to_target.x, -to_target.z)
@@ -738,8 +761,93 @@ func _teleport_to_player() -> void:
 	_idle_time = 0.0
 	_wants_sit = false
 	_wander_moving = false
+	_hopping = false
 	_idle_gaze_active = false
 	playback.travel("idle_walk_run")
+
+func _update_blocked(delta: float, desired_speed: float, actual_speed: float) -> bool:
+	var exempt = _talking \
+		or _state == Constants.STATES.SIT \
+		or _state == Constants.STATES.TALK
+	var wants_move = desired_speed > 0.5
+	var is_blocked = wants_move and actual_speed < desired_speed * blocked_min_speed_ratio
+
+	if not blocked_check_enabled or exempt or not is_blocked:
+		_blocked_time = 0.0
+		_blocked_aborted = false
+		return false
+
+	_blocked_time += delta
+	if _blocked_time >= blocked_abort_time and not _blocked_aborted:
+		_blocked_aborted = true
+		_abort_autonomous_goal()
+	if _blocked_time >= blocked_teleport_time:
+		_blocked_time = 0.0
+		_blocked_aborted = false
+		_teleport_to_player()
+		return true
+	return false
+
+func _hop_ray(from: Vector3, to: Vector3) -> Dictionary:
+	var query = PhysicsRayQueryParameters3D.create(from, to)
+	query.exclude = [get_rid(), target.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+func _try_hop(delta: float, move_dir: Vector3) -> void:
+	_hop_cd = maxf(_hop_cd - delta, 0.0)
+	if not hop_enabled or _hop_cd > 0.0 or not is_on_floor():
+		return
+	move_dir.y = 0.0
+	if move_dir.length() < 0.1:
+		return
+	var dir = move_dir.normalized()
+	var reach = dir * hop_probe_distance
+	var base = global_position
+
+	#T here i will enum what kind of situations can happen
+	# 1) Low obstacle ahead (and steep: slopes are already handled by floor_max_angle)
+	var low := _hop_ray(base + Vector3.UP * 0.2, base + Vector3.UP * 0.2 + reach)
+	if low.is_empty() or absf((low["normal"] as Vector3).y) > 0.5:
+		return
+
+	# 2) Not too tall
+	var top_y := hop_max_height + 0.15
+	if not _hop_ray(base + Vector3.UP * top_y, base + Vector3.UP * top_y + reach).is_empty():
+		return
+
+	# 3) There is ground to land on, and not higher than the companion can reach
+	var beyond = base + dir * (hop_probe_distance + 0.4) + Vector3.UP * (top_y + 0.3)
+	var ground = _hop_ray(beyond, beyond + Vector3.DOWN * (top_y + 1.8))
+	if ground.is_empty():
+		return
+	if (ground["position"] as Vector3).y - base.y > hop_max_height:
+		return
+
+	velocity.y = sqrt(2.0 * Constants.GRAVITY * (hop_max_height + 0.1))
+	_hop_cd = hop_cooldown
+	_hopping = true
+	_hop_air = 0.0
+	playback.travel("jump")
+	
+func _update_hop_anim(delta: float) -> void:
+	if not _hopping:
+		return
+	_hop_air += delta
+	if _hop_air > 0.15 and is_on_floor(): # Error margin
+		_hopping = false
+		playback.travel("idle_walk_run")
+	
+func _abort_autonomous_goal() -> void:
+	match _state:
+		Constants.STATES.WANDER:
+			_wander_moving = false
+			_wander_timer = randf_range(wander_pause.x, wander_pause.y)
+		Constants.STATES.APPROACH, Constants.STATES.LOOK:
+			_end_visit()
+		Constants.STATES.CREEP_APPROACH, Constants.STATES.CREEP_LOOK, Constants.STATES.CREEP_ESCAPE:
+			_end_creepy()
+		Constants.STATES.CALLED:
+			_end_call()
 
 func _target_speed() -> float:
 	return Vector2(target.velocity.x, target.velocity.z).length()
@@ -878,12 +986,33 @@ func _choose_wander_goal() -> void:
 	var radius = randf_range(wander_min_radius, wander_radius)
 	var offset = Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
 
-	# Remember the chosen position
-	# It won't change until the next decision
-	_wander_goal = target.global_position + offset
-	_wander_goal.y = global_position.y
+	var goal: Vector3 = target.global_position + offset
+	goal.y = global_position.y
+	goal = _clip_to_obstacle(global_position, goal)
+
+	# If the companion is too close to an obstacle will skip this wander and wait again
+	if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < wander_min_radius * 0.5:
+		_wander_moving = false
+		_wander_timer = randf_range(wander_pause.x, wander_pause.y)
+		return
+
+	_wander_goal = goal
 	_wander_moving = true
 	_wander_timer = randf_range(wander_travel_time.x, wander_travel_time.y)
+
+func _clip_to_obstacle(from: Vector3, to: Vector3) -> Vector3:
+	var lift = Vector3.UP * 0.6
+	var query = PhysicsRayQueryParameters3D.create(from + lift, to + lift)
+	query.exclude = [get_rid(), target.get_rid()]
+	var hit = get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return to
+	var point: Vector3 = hit["position"]
+	var back: Vector3 = (from + lift) - point
+	back.y = 0.0
+	point += back.normalized() * 0.5
+	point.y = to.y
+	return point
 
 func _visit_spot() -> Vector3:
 	return (target.global_position - target.chara.global_basis.z.normalized() * visit_distance)
