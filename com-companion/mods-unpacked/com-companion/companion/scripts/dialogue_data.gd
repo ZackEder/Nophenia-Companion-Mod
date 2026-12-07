@@ -52,9 +52,9 @@ const ARRIVAL := {
 			"requires": [&"trip_accepted:stage_snowy_street"],
 			"delay": 1.0,
 			"dialog": [
-				"We're here...",
+				"we're here...",
 				"{place}...",
-				"It is so cold but does this remind you of something..?"
+				"it is so cold but does this remind you of something..?"
 			],
 		},
 	},
@@ -80,7 +80,7 @@ const ARRIVAL := {
 			"requires": [&"trip_accepted:stage_here"],
 			"delay": 1.0,
 			"dialog": [
-				"Welcome to my comfort zone!"
+				"welcome to my comfort zone.",
 			],
 		},
 	},
@@ -115,12 +115,12 @@ const SPECIAL := {
 					"id": &"offer",
 					"repeat": true,
 					"dialog": [
-						"This place feels so comfy.",
-						"Can you see the cherry trees..?", 
-						"They look so very pinky!",
-						"Heyy nia..",
-						"do you want to know where my special place is located? ..",
-						"[wave amp=20 freq=5]trust me you will love it. just howl![/wave]",
+						"this place feels so comfy.",
+						"can you see the cherry trees..?", 
+						"they look so very pinky!",
+						"hey nia..",
+						"lets visit my special place..",
+						"[wave amp=20 freq=5] you will love it! just howl!![/wave]",
 						{
 							"offer": &"howl",
 							"accept": {"event": &"travel", "args": [&"stage_here", 1.0]},
@@ -178,9 +178,9 @@ const SPECIAL := {
 					"repeat": true,
 					"dialog": [
 						"...",
-						"Whatever happened to this place..",
-						"Remains in my memory.",
-						"There is a place i want to visit",
+						"whatever happened to this place..",
+						"remains in my memory.",
+						"there is a place i want to visit",
 						"[wave amp=20 freq=5]Howl[/wave] if you want to come with me.",
 						{
 							"offer": &"howl",
@@ -198,6 +198,9 @@ const AMBIENT_GENERIC := [
 	["hm."],
 	["[wave amp=20 freq=5]la la la[/wave]"],
 	["i wonder what's over there."],
+	["this feels so comfy."],
+	["i will walk over there."],
+	["there is something i want to see."]
 ]
 
 const WEIRD_AMBIENT_STAGE := {
@@ -221,7 +224,7 @@ const AMBIENT_STAGE := {
 		["the sound of the wind is so loud.."],
 	],
 	&"stage_chess": [
-		["Do you want to play a chess match with me!"],
+		["Do you want to play a chess match with me?"],
 		["You are a queen in this chess table."],
 	]
 }
@@ -232,7 +235,9 @@ const STAGE_LINES := {
 	],
 	&"stage_waterpark": [
 		["the water looks wrong.", "...or maybe it looks right."],
-		["hey..", "take a shower!."],
+		["hey nia..", "take a shower."],
+		["can we stay here a bit more?"],
+		["i want to swim."]
 	],
 }
 
@@ -246,12 +251,20 @@ const LINES := {
 		["[tornado radius=10.0 freq=1.0 connected=1]i was just standing here yapi.[/tornado].", "standing is nice."],
 		["the floor is cold today."],
 		["are you following me,", "or am i following you?"],
+		["i'm scared."],
+		["can you howl for me awooh"],
+		["lets spend our days together in some area alone!"],
+		["i feel lonely."],
+		["i'm so lonely"],
+		["[shake rate=20 level=5]i want to hug you[/shake]."],
+		["you smell..", "fish."]
 	],
 	
 	&"familiar": [
 		["you keep talking to me."],
-		["i like it. [shake rate=10 level=3]don't stop.[/shake]"],
 		["we should stay like this."],
 		["you always look at me like that."],
+		["is there something wrong?"],
+		["i will stare at you."]
 	],
 }
