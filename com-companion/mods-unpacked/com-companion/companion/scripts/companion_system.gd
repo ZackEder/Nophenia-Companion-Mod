@@ -190,6 +190,7 @@ const HOLD_ACTION := &"companion_hold_hands"
 @onready var anim_tree: AnimationTree = $anim_tree
 @onready var playback := anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 @onready var control_hint: Control = $control_hint
+@onready var tailwag_marker: Node3D = %tailwag_marker
 
 # INTERNAL STATE
 # ═══════════════════════════════════════════
@@ -306,6 +307,9 @@ var _hop_cd := 0.0
 var _hopping := false
 var _hop_air := 0.0
 
+# [SIT]
+var _tail_marker_default_y: float
+
 func _ready() -> void:
 	# Validating
 	if not get_tree().get_nodes_in_group(&"dummy_group").is_empty():
@@ -324,6 +328,7 @@ func _ready() -> void:
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(45.0)
 	floor_stop_on_slope = true
+	_tail_marker_default_y = tailwag_marker.position.y
 	
 	if is_instance_valid(target):
 		add_collision_exception_with(target)
@@ -422,7 +427,7 @@ func _physics_process(delta: float) -> void:
 			max_speed = dialogue_speed
 		Constants.STATES.HOLD_HANDS:
 			goal = _hold_goal(facing)
-			var gap := Vector2(goal.x - global_position.x, goal.z - global_position.z).length()
+			var gap = Vector2(goal.x - global_position.x, goal.z - global_position.z).length()
 			speed = clampf(gap * hold_gain, 0.0, hold_speed)
 			max_speed = hold_speed
 		Constants.STATES.CALLED:
@@ -616,7 +621,7 @@ func _halt_player() -> void:
 func _sync_vignette() -> void:
 	if not is_instance_valid(target):
 		return
-	var in_special := special_vignette and _special_id != &""
+	var in_special = special_vignette and _special_id != &""
 	target.vignette(target.is_sitting or in_special)
 
 func _update_hint_halo(delta: float) -> void:
@@ -626,7 +631,7 @@ func _update_hint_halo(delta: float) -> void:
 	_halo_weight = move_toward(_halo_weight, 1.0 if active else 0.0, delta / 0.25)
 	
 	var t = Time.get_ticks_msec() / 1000.0 * hint_halo_pulse_speed
-	var pulse := 0.5 + 0.5 * sin(t * TAU)
+	var pulse = 0.5 + 0.5 * sin(t * TAU)
 	_hint_halo.modulate = Color(
 		hint_halo_color,
 		hint_halo_color.a * _halo_weight * lerpf(0.7, 1.0, pulse)
@@ -806,12 +811,12 @@ func _try_hop(delta: float, move_dir: Vector3) -> void:
 
 	#T here i will enum what kind of situations can happen
 	# 1) Low obstacle ahead (and steep: slopes are already handled by floor_max_angle)
-	var low := _hop_ray(base + Vector3.UP * 0.2, base + Vector3.UP * 0.2 + reach)
+	var low = _hop_ray(base + Vector3.UP * 0.2, base + Vector3.UP * 0.2 + reach)
 	if low.is_empty() or absf((low["normal"] as Vector3).y) > 0.5:
 		return
 
 	# 2) Not too tall
-	var top_y := hop_max_height + 0.15
+	var top_y = hop_max_height + 0.15
 	if not _hop_ray(base + Vector3.UP * top_y, base + Vector3.UP * top_y + reach).is_empty():
 		return
 
@@ -948,8 +953,8 @@ func _update_idle_gaze(delta: float, player_yaw: float, cam: Camera3D) -> bool:
 		idle_gaze_max_time
 	)
 
-	var total_chance := gaze_player_chance + gaze_away_chance + gaze_camera_chance
-	var roll := randf() * total_chance
+	var total_chance = gaze_player_chance + gaze_away_chance + gaze_camera_chance
+	var roll = randf() * total_chance
 	
 	if total_chance <= 0.0 or roll < gaze_player_chance:
 		_idle_gaze_yaw = player_yaw
@@ -1097,6 +1102,7 @@ func _update_state(delta: float, idle: bool) -> void:
 			else:
 				_stand_left -= delta
 				if _stand_left <= 0.0:
+					tailwag_marker.position.y = _tail_marker_default_y
 					playback.travel("idle_walk_run")
 					_state = Constants.STATES.FOLLOW
 					_idle_time = 0.0
@@ -1128,6 +1134,7 @@ func _sit_down() -> void:
 	_stand_left = -1.0
 	_sit_time = 0.0
 	_wander_moving = false
+	tailwag_marker.position.y = -0.2
 	playback.travel("sit")
 
 func _end_visit() -> void:
@@ -1310,7 +1317,7 @@ func _process(delta: float) -> void:
 	_ambient_label.visible = _ambient_showing and on_screen
 	
 	if _ambient_label.visible:
-		var lift := 12.0 + _ambient_float
+		var lift = 12.0 + _ambient_float
 		if control_hint.visible:
 			lift += control_hint.size.y + 6.0
 		_ambient_label.position = screen_pos - Vector2(_ambient_label.size.x * 0.5, _ambient_label.size.y + lift)
@@ -1318,7 +1325,7 @@ func _process(delta: float) -> void:
 	_update_hint_halo(delta)
 
 	if _special_id != &"" and control_hint.visible:
-		var t := Time.get_ticks_msec() / 1000.0 * special_hint_speed
+		var t = Time.get_ticks_msec() / 1000.0 * special_hint_speed
 		control_hint.global_position.y += sin(t * TAU) * special_hint_bob
 	
 	if _choosing:
@@ -1360,7 +1367,7 @@ func _can_interact_now() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if _choosing:
 		if not (event is InputEventMouseButton) and event.is_action_pressed(&"interact") and not event.is_echo():
-			var focused := get_viewport().gui_get_focus_owner()
+			var focused = get_viewport().gui_get_focus_owner()
 			if focused is Button:
 				get_viewport().set_input_as_handled()
 				(focused as Button).pressed.emit()
@@ -1389,7 +1396,7 @@ func _start_talk() -> void:
 
 	var nodes: Array = []
 	if _special_id != &"":
-		var begun := dialogue.begin_special(_current_stage_name(), _special_id)
+		var begun = dialogue.begin_special(_current_stage_name(), _special_id)
 		nodes = begun.get("nodes", [])
 		_talk_special_step = begun.get("step_id", &"")
 	if nodes.is_empty():
@@ -1742,7 +1749,7 @@ func _build_hint_halo() -> void:
 	_hint_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_halo.modulate = Color(hint_halo_color, 0.0)
 
-	var halo_size := control_hint.size * hint_halo_scale
+	var halo_size = control_hint.size * hint_halo_scale
 	_hint_halo.size = halo_size
 	_hint_halo.position = (control_hint.size - halo_size) * 0.5
 	_hint_halo.pivot_offset = halo_size * 0.5
@@ -1804,7 +1811,7 @@ func _can_start_hold() -> bool:
 	return flat.length() <= hold_start_distance
 
 func _update_hold() -> void:
-	var pressed := Input.is_action_pressed(HOLD_ACTION) and not _hold_blocked()
+	var pressed = Input.is_action_pressed(HOLD_ACTION) and not _hold_blocked()
 	if _state == Constants.STATES.HOLD_HANDS:
 		if not pressed:
 			_end_hold()
@@ -1874,7 +1881,7 @@ func _end_call() -> void:
 func _call_spot() -> Vector3:
 	var forward = -target.chara.global_basis.z
 	forward.y = 0.0
-	var spot := target.global_position + forward.normalized() * call_distance
+	var spot = target.global_position + forward.normalized() * call_distance
 	spot.y = global_position.y
 	return spot
 
