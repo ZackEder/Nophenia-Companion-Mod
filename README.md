@@ -1,5 +1,4 @@
 # Nophenia-Companion-Mod
-<img width="87" height="96" alt="nebel" src="https://github.com/user-attachments/assets/17cfa497-28c4-4f72-9947-527cd2c88d33" />
 
 To install, go to [Nophenia Companion Mod Release](https://github.com/ZackEder/Nophenia-Companion-Mod/releases/tag/1.2.1) to directly download the latest mod version file "com-companion".
 
