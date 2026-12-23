@@ -1,0 +1,106 @@
+[gd_scene format=3 uid="uid://c77jd1lvg0e0m"]
+
+[ext_resource type="PackedScene" uid="uid://cklnynrgg1w20" path="res://resource/pause_menu_phone_option.tscn" id="1_cyawv"]
+[ext_resource type="Texture2D" uid="uid://buv217vyrxvqy" path="res://texture/phone_ui.png" id="2_dl1lr"]
+[ext_resource type="Texture2D" uid="uid://dxwbuh17x7f41" path="res://mods-unpacked/com-companion/companion/assets/nebel_icon.png" id="3_dl1lr"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_w38n0"]
+atlas = ExtResource("2_dl1lr")
+region = Rect2(149, 18, 19, 19)
+
+[node name="companion_menu_ov" type="Control" unique_id=800430467]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 200.0
+offset_bottom = 200.0
+
+[node name="options" type="Control" parent="." unique_id=1679444923]
+visible = false
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="option_companion" parent="options" unique_id=1286730078 instance=ExtResource("1_cyawv")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 19)
+layout_mode = 0
+offset_right = 250.0
+offset_bottom = 35.0
+text = "menu_setting_mod_companion"
+icon = SubResource("AtlasTexture_w38n0")
+
+[node name="menu" type="Control" parent="." unique_id=272097771]
+anchors_preset = 0
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 140.0
+offset_bottom = 140.0
+
+[node name="companion_info" type="Control" parent="menu" unique_id=1631497324]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+metadata/title = "menu_title_display"
+metadata/focus = NodePath("margin_container/v_box_container")
+metadata/last_focus = NodePath("")
+metadata/right_text = "menu_nav_apply"
+
+[node name="margin_container" type="MarginContainer" parent="menu/companion_info" unique_id=1237064685]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 4
+
+[node name="v_box_container" type="VBoxContainer" parent="menu/companion_info/margin_container" unique_id=216249376]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="header" type="HBoxContainer" parent="menu/companion_info/margin_container/v_box_container" unique_id=36458596]
+layout_mode = 2
+
+[node name="icon" type="TextureRect" parent="menu/companion_info/margin_container/v_box_container/header" unique_id=991721736]
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+tooltip_text = "I know everything.."
+texture = ExtResource("3_dl1lr")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="sub_label" type="RichTextLabel" parent="menu/companion_info/margin_container/v_box_container/header" unique_id=1888555080]
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+theme_override_font_sizes/normal_font_size = 19
+bbcode_enabled = true
+text = "[pulse freq=1.0 color=#ffffff40 ease=-2.0]Listening..[/pulse]"
+scroll_active = false
+
+[node name="option_sit" parent="menu/companion_info/margin_container/v_box_container" unique_id=1605974155 instance=ExtResource("1_cyawv")]
+layout_mode = 2
+text = "Sit"
+_is_option = true
+_config_option = "fullscreen"
+exclude_steamdeck = true
+
+[node name="option_stand" parent="menu/companion_info/margin_container/v_box_container" unique_id=1661125842 instance=ExtResource("1_cyawv")]
+layout_mode = 2
+text = "Stand"
+_is_option = true
+_config_option = "fullscreen"
+exclude_steamdeck = true
+
+[node name="option_stare" parent="menu/companion_info/margin_container/v_box_container" unique_id=544654369 instance=ExtResource("1_cyawv")]
+layout_mode = 2
+text = "Stare"
+_is_option = true
+_config_option = "fullscreen"
+exclude_steamdeck = true
