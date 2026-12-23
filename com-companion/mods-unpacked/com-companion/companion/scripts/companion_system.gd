@@ -346,6 +346,7 @@ func _ready() -> void:
 	_build_ui()
 	control_hint.reparent(_ui) 
 	_cache_hint()
+	_ignore_mouse(control_hint)
 	_build_hint_halo() 
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(45.0)
@@ -1837,6 +1838,8 @@ func _begin_talk_session() -> void:
 		- facing.global_basis.z.normalized() * dialogue_distance
 	)
 	_dialogue_goal.y = global_position.y
+	if _force_sit or _force_stand:
+		_dialogue_goal = global_position
 	playback.travel("idle_walk_run")
 	_halt_player() 
 	target.is_paused = true
@@ -1950,6 +1953,12 @@ func _release_player(instant := false) -> void:
 	var pause_menu = game.find("pause_menu")
 	if pause_menu:
 		pause_menu.process_mode = Node.PROCESS_MODE_INHERIT
+
+func _ignore_mouse(node: Node) -> void:
+	if node is Control:
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children(true):
+		_ignore_mouse(child)
 
 func _cache_hint() -> void:
 	_hint_modulate_default = control_hint.modulate
