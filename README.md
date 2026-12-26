@@ -5,7 +5,7 @@
 
 # Nophenia-Companion-Mod
 
-To install, go to [Nophenia Companion Mod Release](https://github.com/ZackEder/Nophenia-Companion-Mod/releases/tag/1.3.3) to directly download the latest mod version file "com-companion".
+To install, go to [Nophenia Companion Mod Releases](https://github.com/ZackEder/Nophenia-Companion-Mod/releases) to directly download the latest mod version file.
 
 `Download any mod loader and paste the compressed zip file into the Mods folder enjoy!`
 
