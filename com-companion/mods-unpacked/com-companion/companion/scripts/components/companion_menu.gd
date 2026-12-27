@@ -7,6 +7,7 @@ const OPTIONS_LIST = "options/margin_container/scroll_container/v_box_container"
 const SIT_BUTTON_PATH = "margin_container/v_box_container/option_sit"
 const STAND_BUTTON_PATH = "margin_container/v_box_container/option_stand"
 const STARE_BUTTON_PATH = "margin_container/v_box_container/option_stare"
+const FLOAT_BUTTON_PATH = "margin_container/v_box_container/option_float"
 const SUB_LABEL_PATH = "margin_container/v_box_container/header/sub_label"
 const SAY_RESET_TIME = 2.0
 const SAY_TYPE_SPEED = 0.03
@@ -15,7 +16,9 @@ const SUB_DEFAULT_TEXT = "[wave amp=12 freq=3]listening...[/wave]"
 var force_sit := false
 var force_stand := false
 var force_stare := false
+var force_float := false
 
+var _float_check: BaseButton
 var _dummy: CharacterBody3D
 var _sit_check: BaseButton
 var _stand_check: BaseButton
@@ -40,6 +43,7 @@ func teardown() -> void:
 
 func clear() -> void:
 	force_stare = false
+	force_float = false
 	set_override(false, false)
 	_reset_say()
 
@@ -85,7 +89,8 @@ func build() -> void:
 		return
 
 	info.hide() 
-	for path in [SIT_BUTTON_PATH, STAND_BUTTON_PATH, STARE_BUTTON_PATH]:
+	
+	for path in [SIT_BUTTON_PATH, STAND_BUTTON_PATH, STARE_BUTTON_PATH, FLOAT_BUTTON_PATH]:
 		var button = info.get_node_or_null(path)
 		if button:
 			button.set("_is_option", false)
@@ -129,6 +134,7 @@ func _bind_toggles(info: Node) -> void:
 	_sit_check = _bind_toggle(info, SIT_BUTTON_PATH, _on_sit_pressed)
 	_stand_check = _bind_toggle(info, STAND_BUTTON_PATH, _on_stand_pressed)
 	_stare_check = _bind_toggle(info, STARE_BUTTON_PATH, _on_stare_pressed)
+	_float_check = _bind_toggle(info, FLOAT_BUTTON_PATH, _on_float_pressed)
 	_sub_label = info.get_node_or_null(SUB_LABEL_PATH) as RichTextLabel
 	_sync_checks()
 	_reset_say()
@@ -145,7 +151,17 @@ func _bind_toggle(info: Node, path: String, on_pressed: Callable) -> BaseButton:
 	_connect(button.pressed, on_pressed)
 	return check
 
+func _on_float_pressed() -> void:
+	force_float = not force_float and not _dummy._is_hostile
+	if force_float:
+		set_override(false, force_stand)
+	else:
+		_sync_checks()
+	_say("i can fly." if force_float else "...")
+
 func _on_sit_pressed() -> void:
+	if !force_sit:
+		force_float = false
 	set_override(not force_sit, false)
 	_say("...okay, sitting." if force_sit else "up again!")
 
@@ -175,7 +191,7 @@ func _say(text: String) -> void:
 func _reset_say(id: int = _say_id) -> void:
 	if id != _say_id or not is_instance_valid(_sub_label):
 		return
-	if not (force_sit or force_stand or force_stare):
+	if not (force_sit or force_stand or force_stare or force_float):
 		_play_text(SUB_DEFAULT_TEXT)
 
 func _play_text(bbcode: String) -> void:
@@ -194,7 +210,9 @@ func _sync_checks() -> void:
 		_stand_check.button_pressed = force_stand
 	if is_instance_valid(_stare_check):
 		_stare_check.button_pressed = force_stare
-
+	if is_instance_valid(_float_check):
+		_float_check.button_pressed = force_float
+		
 func _extract_node(from: Node, path: String) -> Node:
 	var node = from.get_node_or_null(path)
 	if node:
@@ -205,3 +223,25 @@ func _extract_node(from: Node, path: String) -> Node:
 func _connect(sig: Signal, callable: Callable) -> void:
 	sig.connect(callable)
 	_connections.append([sig, callable])
+
+func apply_command(command: StringName, enabled: bool) -> void:
+	var allowed: bool = enabled and not _dummy._is_hostile
+	match command:
+		&"sit":
+			if allowed:
+				force_float = false
+			set_override(allowed, force_stand and not allowed)
+		&"stand":
+			set_override(force_sit and not allowed, allowed)
+		&"float":
+			force_float = allowed
+			if allowed:
+				set_override(false, force_stand)
+		&"stare":
+			force_stare = allowed
+		&"release":
+			clear()
+		_:
+			push_warning("companion: unknown command " + command)
+	_sync_checks()
+	_reset_say()

@@ -183,6 +183,17 @@ const HOLD_ACTION := &"companion_hold_hands"
 @export var hop_probe_distance := 0.7
 @export var hop_cooldown := 0.6
 
+@export_group("Float")
+@export var air_walk_time := 2.0    
+@export var air_walk_min_drop := 1.5  
+@export var float_bob_height := 0.08
+@export var float_bob_speed := 0.6
+@export var float_anim_delay := 1.0
+@export var float_lift := 0.25
+@export var float_speed_multiplier := 1.15
+@export var float_rise_speed := 3.0
+@export var float_rise_gain := 6.0
+
 @export_group("") 
 
 # NODES
@@ -314,6 +325,15 @@ var _hop_air := 0.0
 # [SIT]
 var _tail_marker_default_y: float
 
+# [FLOAT]
+var _floating := false
+var _bob := 0.0
+var _air_time := 0.0
+var _float_time := 0.0
+var _float_anim := false
+var _ground_time := 0.0
+var _float_moving := false
+
 func _ready() -> void:
 
 	if not get_tree().get_nodes_in_group(&"dummy_group").is_empty():
@@ -351,13 +371,55 @@ func _physics_process(delta: float) -> void:
 		return
 		
 	if delta <= 0.0: return
-	
+
 	# Gravity
-	if not is_on_floor():
-		velocity.y -= Constants.GRAVITY * delta
-	else:
+	## HEEELP THE ELSE IF ARE TAKING OVER
+	_floating = false
+	if companion_menu.force_float:
+		_air_time = 0.0
+		var rise = 0.0
+		if not companion_menu.force_stand:
+			rise = clampf((target.global_position.y - global_position.y) * float_rise_gain,
+					-float_rise_speed, float_rise_speed)
+		if is_on_floor() and rise <= 0.05:
+			velocity.y = -0.1
+		else:
+			velocity.y = rise
+			var from = global_position + Vector3.UP * 0.2
+			_floating = _hop_ray(from, from + Vector3.DOWN * (air_walk_min_drop + 0.2)).is_empty()
+	elif is_on_floor():
+		_air_time = 0.0
 		velocity.y = -0.1
-		
+	elif _can_air_walk(delta):
+		_floating = true
+		velocity.y = 0.0
+	elif _air_time > air_walk_time:
+		_teleport_to_player()
+		return
+	else:
+		velocity.y -= Constants.GRAVITY * delta
+	
+	#_float_time = _float_time + delta if _floating else 0.0
+	#var want_anim = _floating and _float_time >= float_anim_delay
+	
+	_ground_time = 0.0 if _floating else _ground_time + delta
+	if _floating:
+		_float_time += delta
+	elif _ground_time > 0.25 or _hopping:
+		_float_time = 0.0
+	var want_anim = companion_menu.force_float or _float_time >= float_anim_delay
+	
+	if want_anim:
+		_float_anim = true
+		_float_moving = _vel_len > (0.3 if _float_moving else 0.6)
+		var anim = &"floating" if _float_moving else &"float"
+		if playback.get_current_node() != anim:
+			playback.travel(anim)
+	elif _float_anim:
+		_float_anim = false
+		playback.travel("idle_walk_run")
+		_restore_tail()
+	
 	var facing: Node3D = target.chara
 	var idle = _target_is_idle()
 	
@@ -380,6 +442,8 @@ func _physics_process(delta: float) -> void:
 		_leash_returning = true
 	elif _leash_returning and player_distance <= return_distance:
 		_leash_returning = false
+	if companion_menu.force_float:
+		_wants_sit = false
 	if companion_menu.force_stand:
 		_leash_returning = false
 		
@@ -390,11 +454,6 @@ func _physics_process(delta: float) -> void:
 		or _leash_time >= stuck_teleport_time):
 			_teleport_to_player()
 			return
-	#if (player_distance >= teleport_distance
-	#		or height_diff >= teleport_height
-	#		or _leash_time >= stuck_teleport_time):
-	#	_teleport_to_player()
-	#	return
 	
 	_update_hold()
 	_update_call_state(delta)
@@ -411,6 +470,11 @@ func _physics_process(delta: float) -> void:
 		_wants_sit = false
 	elif _state == Constants.STATES.HOLD_HANDS or _state == Constants.STATES.CALLED:
 		pass
+	elif _floating and _state != Constants.STATES.TALK:
+		_state = Constants.STATES.FOLLOW
+		_wander_moving = false
+		_wants_sit = false
+		_idle_time = 0.0
 	## ON FORCE SIT will avoid the companion to move to other areas when you walking aways from the max distance
 	elif companion_menu.force_sit and _state != Constants.STATES.TALK: 
 		if _state != Constants.STATES.SIT:              
@@ -433,8 +497,12 @@ func _physics_process(delta: float) -> void:
 	# STATES
 	# ═══════════════════════════════════════════
 	match _state:
+		#Constants.STATES.FOLLOW:
+		#	goal = (target.global_position + facing.global_basis.z.normalized() * follow_distance)
 		Constants.STATES.FOLLOW:
-			goal = (target.global_position + facing.global_basis.z.normalized() * follow_distance)
+			var settled = idle and player_distance > 0.5 and player_distance <= follow_distance + 0.6
+			if not settled:
+				goal = (target.global_position + facing.global_basis.z.normalized() * follow_distance)
 		Constants.STATES.WANDER:
 			if _wander_moving:
 				goal = _wander_goal
@@ -479,6 +547,10 @@ func _physics_process(delta: float) -> void:
 
 	# PHYSICAL MOVEMENT
 	# ═══════════════════════════════════════════
+	if _float_anim and _state != Constants.STATES.TALK and _state != Constants.STATES.HOLD_HANDS:
+		speed *= float_speed_multiplier
+		max_speed *= float_speed_multiplier
+		
 	var before = global_position
 	var difference = goal - global_position
 	difference.y = 0.0
@@ -527,7 +599,7 @@ func _physics_process(delta: float) -> void:
 	
 	# Real movement for animation and rotation
 	var d = global_position - before
-	footsteps.update(d, _state == Constants.STATES.SIT)
+	footsteps.update(d, _state == Constants.STATES.SIT or companion_menu.force_float)
 	var raw = Vector2(d.x, d.z).length() / delta
 
 	# There can be a certain issue with the companion if she is wandering and there is a invisible wall she can get stuck until you get away from her.
@@ -631,12 +703,35 @@ func _physics_process(delta: float) -> void:
 	)
 	
 	model.position.y = model_y_offset
-	#_is_hostile = _has_meta_tag(Constants.HOSTILE_BEHAVIOR_META)
+	
+	## Floating goal once the state is set
+	var bob_goal = 0.0
+	#if _floating:
+	#	bob_goal = sin(Time.get_ticks_msec() / 1000.0 * float_bob_speed * TAU) * float_bob_height
+	if _floating or companion_menu.force_float:
+		bob_goal = sin(Time.get_ticks_msec() / 1000.0 * float_bob_speed * TAU) * float_bob_height
+	if companion_menu.force_float:
+		bob_goal += float_lift
+	_bob = lerpf(_bob, bob_goal, 1.0 - exp(-8.0 * delta))
+	model.position.y = model_y_offset + _bob
+	
 	anim_tree.set("parameters/idle_walk_run/blend_position", Vector2(_vel_len * 0.2, 0))
 
 static func _unlock_player(plr: player) -> void:
 	if is_instance_valid(plr):
 		plr.is_paused = false
+
+func spawn_sitting() -> void:
+	var to_player = target.global_position - global_position
+	model.global_rotation.y = atan2(-to_player.x, -to_player.z) + deg_to_rad(model_yaw_offset_deg)
+	_sit_down()
+	playback.start("sit") 
+
+func _restore_tail() -> void:
+	create_tween().tween_callback(func():
+		if _state != Constants.STATES.SIT and not _float_anim:
+			tailwag_marker.position.y = _tail_marker_default_y
+	).set_delay(0.25)
 
 func _halt_player() -> void:
 	if not is_instance_valid(target):
@@ -774,6 +869,8 @@ func _end_dialogue_camera() -> void:
 	_cam_orig = null
 
 func _take_step() -> void:
+	if _floating or _float_anim or companion_menu.force_float:
+		return
 	footsteps.take_step()
 
 func _exit_tree() -> void:
@@ -798,6 +895,9 @@ func _teleport_to_player() -> void:
 	var facing: Node3D = target.chara
 	global_position = target.global_position + facing.global_basis.z.normalized() * follow_distance
 	reset_physics_interpolation() 
+	_air_time = 0.0
+	_floating = false
+	_float_time = 0.0
 	velocity = Vector3.ZERO
 	_vel_len = 0.0
 	_leash_returning = false
@@ -840,6 +940,8 @@ func _hop_ray(from: Vector3, to: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 func _try_hop(delta: float, move_dir: Vector3) -> void:
+	if companion_menu.force_float:
+		return
 	_hop_cd = maxf(_hop_cd - delta, 0.0)
 	if not hop_enabled or _hop_cd > 0.0 or not is_on_floor():
 		return
@@ -1207,6 +1309,7 @@ func _can_ambient_talk(on_screen: bool) -> bool:
 	flat.y = 0.0
 	return flat.length() <= ambient_max_distance
 
+
 func _update_ambient(delta: float, on_screen: bool) -> void:
 	if _talking or _ambient_showing or not _script_pending.is_empty():
 		return
@@ -1398,6 +1501,8 @@ func _has_meta_tag(id: String) -> bool:
 
 func _can_interact_now() -> bool:
 	if _has_meta_tag(&"_prompt_locked"):
+		return false
+	if _script_runner != null:
 		return false
 	if _talking or _talk_cd > 0.0 or _leash_returning:
 		return false
@@ -1668,7 +1773,13 @@ func _begin_talk_session() -> void:
 	_dialogue_goal.y = global_position.y
 	if companion_menu.force_sit or companion_menu.force_stand:
 		_dialogue_goal = global_position
-	playback.travel("idle_walk_run")
+		
+	var probe = _dialogue_goal + Vector3.UP * 0.2
+	if _hop_ray(probe, probe + Vector3.DOWN * (air_walk_min_drop + 0.2)).is_empty():
+		_dialogue_goal = global_position
+		
+	if not _float_anim:
+		playback.travel("idle_walk_run")
 	_halt_player() 
 	target.is_paused = true
 	_focus_camera()
@@ -1907,6 +2018,7 @@ func _end_hold() -> void:
 func _hold_side() -> float:
 	return -1.0 if hold_player_hand.ends_with("_L") else 1.0
 
+
 func _hold_goal(facing: Node3D) -> Vector3:
 	var right = facing.global_basis.x
 	right.y = 0.0
@@ -1925,6 +2037,19 @@ func _poll_howl() -> void:
 func _update_howl_call() -> void:
 	if _howl_started and _can_be_called():
 		_begin_call()
+
+func _can_air_walk(delta: float) -> bool:
+	if _hopping or velocity.y > 0.0 or target.global_position.y < global_position.y - 0.5:
+		return false
+	var from = global_position + Vector3.UP * 0.2
+	if not _hop_ray(from, from + Vector3.DOWN * (air_walk_min_drop + 0.2)).is_empty():
+		return false
+	if _state == Constants.STATES.TALK \
+	 or _state == Constants.STATES.HOLD_HANDS or companion_menu.force_float:
+		_air_time = 0.0
+		return true
+	_air_time += delta
+	return _air_time <= air_walk_time
 
 func _can_be_called() -> bool:
 	if _is_hostile or companion_menu.force_stand:

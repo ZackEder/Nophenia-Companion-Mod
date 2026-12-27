@@ -97,6 +97,15 @@ func unlock_companion_state() -> void:
 	dummy._is_state_locked = false
 	dummy._idle_time = 0.0
 
+
+func command(command_name: StringName, enabled: bool = true) -> void:
+	var dummy := get_dummy()
+	if not is_instance_valid(dummy):
+		return
+	if command_name in [&"sit", &"release"] and not enabled and dummy._prev_state == Constants.STATES.SIT:
+		dummy._prev_state = Constants.STATES.FOLLOW
+	dummy.companion_menu.apply_command(command_name, enabled)
+
 func _play_animation(animation_name: StringName) -> void:
 	if is_instance_valid(_playback):
 		_playback.travel(animation_name)

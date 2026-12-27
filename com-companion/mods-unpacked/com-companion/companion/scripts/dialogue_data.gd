@@ -63,14 +63,17 @@ const ARRIVAL := {
 		&"from_trip": {
 			"requires": [&"trip_accepted:bedroom_after"],
 			"sets": [&"saw_bedroom_scene"],
-			"delay": 1.0,
+			"delay": 0.1,
 			"dialog": [
 				{"event": &"lock_prompt", "args": [true]},
 				"This place feels nostalgic to me...",
 				"nia.. although you can not remember me, i want you to remember...",
+				{"event": &"command", "args": [&"stand:1.0", &"stare:1.0", &"float:1.5"]},
 				"[pulse freq=1.0 color=#ffffff40 ease=-2.0]who you are[/pulse]",
+				"[pulse freq=1.0 color=#ffffff40 ease=-2.0]sorryy..[/pulse]",
 				{"event": &"set_flag", "args": ["saw_danger"]},
 				{"event": &"damage_her", "args": []},
+				{"event": &"travel", "args": [&"stage_title_fog", 1.0]}
 			],
 		},
 	},
@@ -142,8 +145,8 @@ const SPECIAL := {
 					"sets": [&"familiar_place"],
 					"dialog": [
 						"This is such a familiar place.",
-						"I can not barely remember myself...",
-						"But rest asure i was once there, in this place.",
+						"I can barely remember myself...",
+						"But rest assured, i was once there.",
 					],
 				},
 				{
@@ -199,14 +202,14 @@ const AMBIENT_GENERIC := [
 	["[wave amp=20 freq=5]la la la[/wave]"],
 	["i wonder what's over there."],
 	["this feels so comfy."],
-	["i will walk over there."],
+	["i'm curious.."],
 	["there is something i want to see."]
 ]
 
 const WEIRD_AMBIENT_STAGE := {
 	&"stage_realistic_outside": [
 		["[shake rate=5 level=10]look what you have done.[/shake]"],
-		["there is not escape."],
+		["there is no escape."],
 	],
 }
 
